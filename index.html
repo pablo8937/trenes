@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e7c86">
+  <title>Mis Trenes · Mitre</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="icons/icon.svg" alt="" width="28" height="28">
+      <div>
+        <h1>Mis Trenes</h1>
+        <small>Línea Mitre</small>
+      </div>
+    </div>
+    <div class="dia">
+      <span id="reloj">--:--</span>
+      <select id="tipoDia" aria-label="Tipo de día">
+        <option value="auto">Auto</option>
+        <option value="habil">Día hábil</option>
+        <option value="sabado">Sábado</option>
+        <option value="domingo">Domingo / feriado</option>
+      </select>
+    </div>
+  </header>
+
+  <main id="vista" tabindex="-1"></main>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <nav class="tabs">
+    <a href="#/" data-tab="inicio"><span>★</span>Inicio</a>
+    <a href="#/buscar" data-tab="buscar"><span>⇄</span>Tramo</a>
+    <a href="#/estaciones" data-tab="estaciones"><span>◉</span>Estaciones</a>
+    <a href="#/alertas" data-tab="alertas"><span>🔔</span>Alertas</a>
+  </nav>
+
+  <script src="app.js"></script>
+</body>
+</html>
