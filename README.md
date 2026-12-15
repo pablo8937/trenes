@@ -14,19 +14,24 @@ App web (PWA, sin dependencias ni build) para reemplazar el uso diario de la app
 
 ## Datos
 
-`data/mitre.json` se genera desde el GTFS oficial de Trenes Argentinos publicado en
-[data.buenosaires.gob.ar/dataset/trenes-gtfs](https://data.buenosaires.gob.ar/dataset/trenes-gtfs)
-(ramales Retiro–Tigre, Retiro–Bartolomé Mitre, Retiro–J. L. Suárez, Villa Ballester–Zárate,
-Victoria–Capilla del Señor y Tren de la Costa).
+`data/mitre.json` se genera desde los **cronogramas oficiales en PDF** que publica Trenes Argentinos en
+[argentina.gob.ar › Línea Mitre](https://www.argentina.gob.ar/transporte/trenes-argentinos/horarios-tarifas-y-recorridos/areametropolitana/lineamitre):
 
-> ⚠️ Ese GTFS declara vigencia 01/02/2020–30/04/2020: son **horarios programados** y pueden diferir del
-> cronograma actual. No hay datos en tiempo real (Trenes Argentinos no publica una API abierta de arribos).
+| Ramal | Vigente desde |
+|---|---|
+| Retiro – Tigre | 12/03/2026 |
+| Retiro – Bartolomé Mitre / J. L. Suárez | 26/10/2026 (diagrama especial por obras) |
+| Villa Ballester – Zárate | 14/09/2026 |
+| Victoria – Capilla del Señor | 22/12/2025 (diagrama especial por obras) |
 
-Para regenerar los datos cuando haya un GTFS más nuevo:
+El Tren de la Costa no se incluye porque su página oficial no publica cronograma.
+Son horarios programados: no hay datos en tiempo real.
+
+Cuando salga un cronograma nuevo, actualizar el nombre del PDF en `PDFS` dentro del script y correr
+(requiere `pdftotext`, del paquete poppler-utils):
 
 ```bash
-python3 scripts/build_mitre.py            # descarga el GTFS oficial
-python3 scripts/build_mitre.py otro.zip   # o usa un archivo local
+python3 scripts/build_mitre.py
 ```
 
 ## Probar en local

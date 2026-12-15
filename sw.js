@@ -1,4 +1,4 @@
-const CACHE = 'mis-trenes-v1';
+const CACHE = 'mis-trenes-v2';
 const ARCHIVOS = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'data/mitre.json'];
 
 self.addEventListener('install', e => {

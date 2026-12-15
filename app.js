@@ -6,7 +6,7 @@
    Todo se guarda en el dispositivo (localStorage).
    ============================================================ */
 
-const CLAVE = 'mis-trenes.v1';
+const CLAVE = 'mis-trenes.v2';
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const DIAS_ICS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 const TIPOS = { habil: 'Día hábil', sabado: 'Sábado', domingo: 'Domingo / feriado' };
@@ -149,10 +149,11 @@ function render() {
 }
 
 function avisoDatos() {
-  const [a, b] = D.fuente.vigencia;
-  const f = s => `${s.slice(6, 8)}/${s.slice(4, 6)}/${s.slice(0, 4)}`;
-  return `<div class="aviso fuerte">Horarios <b>programados</b> del GTFS oficial de Trenes Argentinos (vigencia declarada ${f(a)}–${f(b)}). Pueden no coincidir con el cronograma actual y no hay datos en tiempo real.
-  Consultá las <a href="${URL_NOVEDADES}" target="_blank" rel="noopener">novedades del servicio</a>.</div>`;
+  const f = s => s ? s.split('-').reverse().join('/') : '¿?';
+  const filas = D.fuente.pdfs.map(p => `<li><a href="${esc(p.url)}" target="_blank" rel="noopener">${p.ramales.map(r => esc(D.ramales[r].nombre)).join(' / ')}</a>: vigente desde ${f(p.vigente)}${p.especial ? ' · <b>diagrama especial por obras</b>' : ''}</li>`).join('');
+  return `<div class="aviso">Horarios programados de los cronogramas oficiales de Trenes Argentinos (no hay datos en tiempo real):
+  <ul style="margin:6px 0;padding-left:18px">${filas}</ul>
+  Consultá las <a href="${URL_NOVEDADES}" target="_blank" rel="noopener">novedades del servicio</a> por cambios de último momento.</div>`;
 }
 
 function filasTrenes(lista, opciones = {}) {
