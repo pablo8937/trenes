@@ -1,12 +1,16 @@
 'use strict';
 
 /* ============================================================
-   Mis Trenes · Línea Mitre
-   Horarios programados (GTFS oficial), favoritos y alertas.
+   Mis Trenes · Trenes Argentinos (AMBA)
+   Horarios programados, datos en vivo, favoritos y alertas.
    Todo se guarda en el dispositivo (localStorage).
    ============================================================ */
 
-const CLAVE = 'mis-trenes.v2';
+const CLAVE = 'mis-trenes.v3';
+const CLAVE_V2 = 'mis-trenes.v2';
+// Para migrar favoritos de la versión sólo-Mitre (índice viejo / slug viejo -> id de Trenes Argentinos)
+const MITRE_V2_IDX = ["1", "5", "29", "273", "34", "35", "37", "32", "55", "61", "65", "79", "90", "91", "118", "119", "128", "130", "141", "147", "150", "190", "200", "204", "212", "229", "243", "236", "240", "249", "253", "262", "263", "264", "271", "272", "287", "291", "294", "296", "318", "332", "337", "335", "346", "353", "355", "357", "360", "389", "408", "409", "412", "428", "436", "434"];
+const MITRE_V2_SLUG = {"3-de-febrero": "1", "acassuso": "5", "bancalari": "29", "bartolome-mitre": "273", "belgrano-c": "34", "belgrano-r": "35", "benavidez": "37", "beccar": "32", "campana": "55", "capilla-del-senor": "61", "carupa": "65", "chilavert": "79", "coghlan": "90", "colegiales": "91", "dr-albert-schweitzer": "118", "dr-cetrangolo": "119", "el-talar": "128", "escobar": "130", "florida": "141", "garin": "147", "general-urquiza": "150", "jose-leon-suarez": "190", "juan-b-justo": "200", "kilometro-83": "204", "la-lucila": "212", "lisandro-de-la-torre": "229", "los-cardales": "243", "luis-maria-drago": "236", "lopez-camelo": "240", "malaver": "249", "maquinista-savio": "253", "martinez": "262", "maschwitz": "263", "matheu": "264", "miguelete": "271", "ministro-carranza": "272", "nunez": "287", "olivos": "291", "otamendi": "294", "pacheco": "296", "pueyrredon": "318", "retiro": "332", "rivadavia": "337", "rio-lujan": "335", "saavedra": "346", "san-andres": "353", "san-fernando": "355", "san-isidro": "357", "san-martin": "360", "tigre": "389", "vicente-lopez": "408", "victoria": "409", "villa-ballester": "412", "virreyes": "428", "zelaya": "436", "zarate": "434"};
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const DIAS_ICS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 const TIPOS = { habil: 'Día hábil', sabado: 'Sábado', domingo: 'Domingo / feriado' };
@@ -14,17 +18,42 @@ const URL_NOVEDADES = 'https://www.argentina.gob.ar/modificaciones-en-el-servici
 
 let D = null;          // datos de la línea
 let porId = {};        // id de estación -> índice
-let est = cargarEstado();
+let est = null;         // se carga cuando están los datos
 
-/* ---------- Estado persistente ---------- */
+/* ---------- Estado persistente ----------
+   En localStorage las estaciones se guardan por su id de Trenes Argentinos;
+   en memoria se usan índices de D.estaciones. */
+const VACIO = () => ({ tramos: [], estaciones: [], alertas: [], tipoDia: null, ultimaBusqueda: null });
+function leerJSON(clave) { try { return JSON.parse(localStorage.getItem(clave)); } catch (_) { return null; } }
+
 function cargarEstado() {
-  try {
-    const e = JSON.parse(localStorage.getItem(CLAVE));
-    if (e) return Object.assign({ tramos: [], estaciones: [], alertas: [], tipoDia: null, ultimaBusqueda: null }, e);
-  } catch (_) { /* estado corrupto: se reinicia */ }
-  return { tramos: [], estaciones: [], alertas: [], tipoDia: null, ultimaBusqueda: null };
+  let e = leerJSON(CLAVE), aId;
+  const esV3 = !!e;
+  if (e) aId = x => x;
+  else if ((e = leerJSON(CLAVE_V2))) {           // migración desde la versión sólo-Mitre
+    aId = x => typeof x === 'number' ? MITRE_V2_IDX[x] : (MITRE_V2_SLUG[x] || x);
+  } else return VACIO();
+  const idx = x => porId[aId(x)];
+  const ok = x => x != null;
+  const r = Object.assign(VACIO(), e);
+  r.tramos = (e.tramos || []).map(t => ({ o: idx(t.o), d: idx(t.d) })).filter(t => ok(t.o) && ok(t.d));
+  r.estaciones = (e.estaciones || []).map(aId).filter(x => porId[x] != null);
+  r.alertas = (e.alertas || []).map(a => ({ ...a, o: idx(a.o), d: idx(a.d) })).filter(a => ok(a.o) && ok(a.d));
+  const ub = e.ultimaBusqueda;
+  r.ultimaBusqueda = esV3 && ub && porId[ub.o] != null && porId[ub.d] != null
+    ? { o: String(porId[ub.o]), d: String(porId[ub.d]) } : null;
+  return r;
 }
-function guardar() { localStorage.setItem(CLAVE, JSON.stringify(est)); }
+function guardar() {
+  const id = i => D.estaciones[i].id;
+  localStorage.setItem(CLAVE, JSON.stringify({
+    ...est,
+    tramos: est.tramos.map(t => ({ o: id(t.o), d: id(t.d) })),
+    alertas: est.alertas.map(a => ({ ...a, o: id(a.o), d: id(a.d) })),
+    ultimaBusqueda: est.ultimaBusqueda && est.ultimaBusqueda.o !== '' && est.ultimaBusqueda.d !== ''
+      ? { o: id(Number(est.ultimaBusqueda.o)), d: id(Number(est.ultimaBusqueda.d)) } : null,
+  }));
+}
 
 /* ---------- Utilidades ---------- */
 const $ = s => document.querySelector(s);
@@ -111,7 +140,7 @@ function salidasEstacion(e, tipo) {
 
 function chipRamal(v) {
   const r = D.ramales[v.r];
-  return `<span class="ramal" style="background:${r.color}">${esc(r.nombre)}</span>`;
+  return `<span class="ramal" style="background:${r.color}" title="Línea ${esc(D.lineas[r.linea].nombre)}">${esc(D.lineas[r.linea].nombre)} · ${esc(r.nombre)}</span>`;
 }
 
 /* ---------- Favoritos ---------- */
@@ -151,10 +180,9 @@ function render() {
 
 function avisoDatos() {
   const f = s => s ? s.split('-').reverse().join('/') : '¿?';
-  const filas = D.fuente.pdfs.map(p => `<li><a href="${esc(p.url)}" target="_blank" rel="noopener">${p.ramales.map(r => esc(D.ramales[r].nombre)).join(' / ')}</a>: vigente desde ${f(p.vigente)}${p.especial ? ' · <b>diagrama especial por obras</b>' : ''}</li>`).join('');
-  return `<div class="aviso">Los bloques 🟢 En vivo vienen de la API interna de Trenes Argentinos (no oficial, puede fallar). El resto son horarios programados de los cronogramas oficiales:
-  <ul style="margin:6px 0;padding-left:18px">${filas}</ul>
-  Consultá las <a href="${URL_NOVEDADES}" target="_blank" rel="noopener">novedades del servicio</a> por cambios de último momento.</div>`;
+  return `<div class="aviso">🟢 <b>En vivo</b>: API interna de Trenes Argentinos (no oficial, puede fallar).
+  El resto son horarios programados del mismo sistema, descargados el ${f(D.fuente.generado)}.
+  Ante cambios de último momento, mirá las <a href="${URL_NOVEDADES}" target="_blank" rel="noopener">novedades del servicio</a>.</div>`;
 }
 
 function filasTrenes(lista, opciones = {}) {
@@ -208,19 +236,60 @@ function vistaInicio() {
       }).join('')}</div>
     </div>`;
   }
+  const lineasFav = new Set([
+    ...est.tramos.flatMap(t => [t.o, t.d]), ...est.estaciones.map(id => porId[id]),
+  ].flatMap(i => D.estaciones[i].ramales.map(r => D.ramales[r].linea)));
+  if (lineasFav.size) h += `<div data-avisos="${[...lineasFav].join(',')}"></div>`;
   const activas = est.alertas.filter(a => a.activa).length;
   h += `<div class="aviso">🔔 ${activas ? `Tenés ${activas} alerta${activas > 1 ? 's' : ''} activa${activas > 1 ? 's' : ''}.` : 'No tenés alertas activas.'} <a href="#/alertas">Gestionar alertas</a></div>`;
   h += avisoDatos();
   return h;
 }
 
-/* Selector de estación agrupado por ramal */
+/* Buscador de estación: se escribe parte del nombre y se elige de la lista */
 function selectEstacion(nombreCampo, valor) {
-  return `<select name="${nombreCampo}" required>
-    <option value="">Elegí una estación</option>
-    ${D.ramales.map(r => `<optgroup label="${esc(r.nombre)}">${r.estaciones.map(i =>
-      `<option value="${i}" ${Number(valor) === i && valor !== '' && valor != null ? 'selected' : ''}>${esc(nombre(i))}</option>`).join('')}</optgroup>`).join('')}
-  </select>`;
+  const v = valor !== '' && valor != null && D.estaciones[Number(valor)] ? Number(valor) : '';
+  return `<div class="picker">
+    <input type="search" class="picker-txt" placeholder="Escribí una estación…" autocomplete="off" value="${v === '' ? '' : esc(nombre(v))}">
+    <input type="hidden" name="${nombreCampo}" value="${v}">
+    <ul class="sugerencias" hidden></ul>
+  </div>`;
+}
+function puntosLineas(e) {
+  const ls = [...new Set(e.ramales.map(r => D.ramales[r].linea))];
+  return ls.map(l => `<i style="background:${D.lineas[l].color}" title="${esc(D.lineas[l].nombre)}"></i>`).join('');
+}
+function activarPickers(raiz) {
+  raiz.querySelectorAll('.picker').forEach(p => {
+    const txt = p.querySelector('.picker-txt'), oculto = p.querySelector('input[type=hidden]'), ul = p.querySelector('.sugerencias');
+    const mostrar = () => {
+      const q = norm(txt.value.trim());
+      const lista = D.estaciones.map((e, i) => ({ e, i, pos: norm(e.nombre).indexOf(q) }))
+        .filter(x => q && x.pos >= 0).sort((a, b) => (a.pos > 0) - (b.pos > 0) || a.e.nombre.localeCompare(b.e.nombre)).slice(0, 8);
+      ul.innerHTML = lista.map(x => `<li data-i="${x.i}"><span>${esc(x.e.nombre)}</span><span class="puntos">${puntosLineas(x.e)}</span></li>`).join('')
+        || (q ? '<li class="sin">Sin resultados</li>' : '');
+      ul.hidden = !ul.innerHTML;
+    };
+    txt.addEventListener('input', () => { oculto.value = ''; mostrar(); });
+    txt.addEventListener('focus', () => { txt.select(); mostrar(); });
+    txt.addEventListener('blur', () => setTimeout(() => { ul.hidden = true; if (oculto.value !== '') txt.value = nombre(Number(oculto.value)); }, 150));
+    ul.addEventListener('mousedown', e => {
+      const li = e.target.closest('li[data-i]');
+      if (!li) return;
+      e.preventDefault();
+      oculto.value = li.dataset.i; txt.value = nombre(Number(li.dataset.i)); ul.hidden = true;
+      oculto.dispatchEvent(new Event('input', { bubbles: true }));
+      const sig = raiz.querySelectorAll('.picker-txt')[[...raiz.querySelectorAll('.picker')].indexOf(p) + 1];
+      if (sig && !sig.closest('.picker').querySelector('input[type=hidden]').value) sig.focus(); else txt.blur();
+    });
+  });
+}
+function invertirPickers(f) {
+  const [a, b] = f.querySelectorAll('.picker');
+  const ta = a.querySelector('.picker-txt'), tb = b.querySelector('.picker-txt');
+  const ha = a.querySelector('input[type=hidden]'), hb = b.querySelector('input[type=hidden]');
+  [ta.value, tb.value] = [tb.value, ta.value];
+  [ha.value, hb.value] = [hb.value, ha.value];
 }
 
 /* Buscar tramo */
@@ -257,7 +326,7 @@ function vistaBuscar(o, d, tipo) {
         ${lista.length ? `<button class="btn chico" id="irAhora">Ir a la hora actual</button>` : ''}
       </div>
       ${lista.length ? filasTrenes(lista, esHoy ? { o, d, dia: true } : {})
-        : `<div class="vacio">No hay trenes directos entre estas estaciones. Puede requerir combinación (por ejemplo en Retiro, Belgrano R, Villa Ballester o Victoria).</div>`}
+        : `<div class="vacio">No hay trenes directos entre estas estaciones. Puede requerir combinación con otro ramal o línea.</div>`}
     </div>`;
   }
   return h + avisoDatos();
@@ -267,13 +336,13 @@ vistaBuscar.despues = () => {
   f.addEventListener('submit', e => {
     e.preventDefault();
     const { o, d, tipo } = Object.fromEntries(new FormData(f));
+    if (o === '' || d === '') return toast('Elegí las dos estaciones de la lista');
     if (o === d) return toast('Elegí estaciones distintas');
     est.ultimaBusqueda = { o, d }; guardar();
     location.hash = `#/buscar/${o}/${d}/${tipo}`;
   });
-  $('#swap').addEventListener('click', () => {
-    const a = f.o.value; f.o.value = f.d.value; f.d.value = a;
-  });
+  activarPickers(f);
+  $('#swap').addEventListener('click', () => invertirPickers(f));
   const ir = $('#irAhora');
   if (ir) ir.addEventListener('click', () => {
     const prox = document.querySelector('.tren:not(.pasado)');
@@ -295,12 +364,15 @@ function listaEstaciones(q) {
     const r = D.estaciones.filter(e => norm(e.nombre).includes(q));
     return `<div class="tarjeta"><ul class="lista-est">${r.map(itemEst).join('') || '<li class="vacio">Sin resultados</li>'}</ul></div>`;
   }
-  return D.ramales.map(r => `<div class="tarjeta"><h3 style="color:${r.color}">${esc(r.nombre)}</h3>
-    <ul class="lista-est">${r.estaciones.map(i => itemEst(D.estaciones[i])).join('')}</ul></div>`).join('');
+  return D.lineas.map(l => `<details class="tarjeta linea" ${est.estaciones.some(id => D.estaciones[porId[id]].ramales.some(r => D.ramales[r].linea === l.id)) ? 'open' : ''}>
+    <summary><h3><span class="bolita" style="background:${l.color}"></span>${esc(l.nombre)}</h3></summary>
+    ${D.ramales.filter(r => r.linea === l.id).map(r => `<h4>${esc(r.nombre)}</h4>
+      <ul class="lista-est">${r.estaciones.map(i => itemEst(D.estaciones[i])).join('')}</ul>`).join('')}
+  </details>`).join('');
 }
 function itemEst(e) {
   return `<li><a href="#/estacion/${e.id}"><span>${esEstFav(e.id) ? '★ ' : ''}${esc(e.nombre)}</span>
-    <span class="puntos">${e.ramales.map(r => `<i style="background:${D.ramales[r].color}" title="${esc(D.ramales[r].nombre)}"></i>`).join('')}</span></a></li>`;
+    <span class="puntos">${puntosLineas(e)}</span></a></li>`;
 }
 vistaEstaciones.despues = () => {
   $('#buscarEst').addEventListener('input', e => { $('#listaEst').innerHTML = listaEstaciones(e.target.value); });
@@ -324,6 +396,7 @@ function vistaEstacion(id, tipo) {
     <div class="chips">${Object.entries(TIPOS).map(([k, v]) => `<a class="chip" style="text-decoration:none;color:inherit;${k === tipo ? 'background:var(--pri);color:#fff;border-color:var(--pri)' : ''}" href="#/estacion/${id}/${k}">${v}</a>`).join('')}</div>
     <div class="fila-btn"><a class="btn chico" href="https://www.google.com/maps?q=${e.lat},${e.lon}" target="_blank" rel="noopener">📍 Ver en el mapa</a></div>
   </div>
+  <div data-avisos="${[...new Set(e.ramales.map(r => D.ramales[r].linea))].join(',')}"></div>
   ${esHoy ? `<div class="tarjeta"><div class="tarjeta-cab"><h3>🟢 En vivo</h3></div><div data-vivo="${i}|" data-cant="8"><div class="sub">Consultando a Trenes Argentinos…</div></div></div>` : ''}
   ${grupos.map(g => {
     const lista = esHoy ? g.salidas.filter(s => s.sale >= ahora - 0.5) : g.salidas;
@@ -450,11 +523,13 @@ vistaNuevaAlerta.despues = (o, d, idEditar) => {
     $('#previa').innerHTML = ej.length ? '🔎 ' + ej.map(esc).join('<br>') : '';
   };
   f.addEventListener('input', previa);
-  $('#swap').addEventListener('click', () => { const t = f.o.value; f.o.value = f.d.value; f.d.value = t; previa(); });
+  activarPickers(f);
+  $('#swap').addEventListener('click', () => { invertirPickers(f); previa(); });
   previa();
   f.addEventListener('submit', e => {
     e.preventDefault();
     const x = leer();
+    if (x.o === '' || x.d === '') return toast('Elegí las dos estaciones de la lista');
     if (x.o === x.d) return toast('Elegí estaciones distintas');
     if (!x.dias.length) return toast('Elegí al menos un día');
     const datos = { tipo: 'recurrente', o: Number(x.o), d: Number(x.d), dias: x.dias, desde: x.desde, antes: x.antes, activa: true, ultima: null };
@@ -529,15 +604,15 @@ function revisarAlertas() {
 
 /* ---------- Datos en vivo (API de Trenes Argentinos vía puente en Vercel) ---------- */
 const API_VIVO = 'https://trenes-proxy.vercel.app/api/trenes';
-const RAMAL_SOFSE = { 5: 0, 7: 1, 9: 2, 35: 3, 33: 4 };
+let RAMAL_SOFSE = {};   // id de ramal en la API -> índice en D.ramales
 const vivoCache = {};
 
 async function pedirVivo(o, d, cant) {
   const clave = `${o}|${d}|${cant}`;
   const c = vivoCache[clave];
   if (c && Date.now() - c.t < 25000) return c.datos;
-  const params = new URLSearchParams({ p: `/arribos/estacion/${D.estaciones[o].sofse}`, cantidad: cant });
-  if (d !== '' && d != null) params.set('hasta', D.estaciones[d].sofse);
+  const params = new URLSearchParams({ p: `/arribos/estacion/${D.estaciones[o].id}`, cantidad: cant });
+  if (d !== '' && d != null) params.set('hasta', D.estaciones[d].id);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 9000);
   try {
@@ -560,7 +635,7 @@ function leerArribo(r, d) {
   const estim = punto.estimada ? aLocalMin(punto.estimada) : null;
   let llega = null;
   if (d !== '' && d != null) {
-    const dest = (s.estaciones || []).find(e => String(e.idElemento) === String(D.estaciones[d].sofse));
+    const dest = (s.estaciones || []).find(e => String(e.idElemento) === String(D.estaciones[d].id));
     const l = dest && (dest.llegada || {});
     const iso = l && (l.estimada || l.programada) || (dest && dest.salida && (dest.salida.estimada || dest.salida.programada));
     if (iso) llega = aLocalMin(iso);
@@ -590,12 +665,13 @@ function filasVivo(lista, o, d) {
     const hora = x.estim ?? x.prog;
     const m = hora - ahora;
     const r = x.ramal != null ? D.ramales[x.ramal] : null;
-    const chip = r ? `<span class="ramal" style="background:${r.color}">${esc(r.nombre)}</span>` : '';
+    const chip = x.ramal != null ? chipRamal({ r: x.ramal }) : '';
     const btn = d !== '' && d != null && x.prog != null && !x.cancelado
       ? `<button class="icono" title="Avisarme antes de este tren" data-unico="${o},${d},${Math.round(x.prog)}">🔔</button>` : '';
     return `<li class="tren ${x.cancelado ? 'pasado' : ''}">
       <div><div class="hora">${hhmm(hora)}</div>
-        ${x.estim != null && x.demora ? `<div class="sub"><s>${hhmm(x.prog)}</s></div>` : `<div class="falta ${m < 5 ? 'ya' : ''}">${x.salio ? '' : falta(m)}</div>`}</div>
+        ${x.salio || x.cancelado ? '' : `<div class="falta ${m < 5 ? 'ya' : ''}">${falta(m)}</div>`}
+        ${x.estim != null && hhmm(x.estim) !== hhmm(x.prog) ? `<div class="sub"><s>${hhmm(x.prog)}</s></div>` : ''}</div>
       <div class="detalle">${estadoVivo(x)} ${chip}<br>a <b>${esc(x.hacia)}</b> · Tren ${esc(x.numero)}${x.anden ? ` · Andén ${esc(x.anden)}` : ''}
         ${x.llega != null ? ` · llega ${hhmm(x.llega)}` : ''}${x.leyenda ? `<br><i>${esc(x.leyenda)}</i>` : ''}</div>
       <div>${btn}</div>
@@ -603,9 +679,45 @@ function filasVivo(lista, o, d) {
   }).join('')}</ul>`;
 }
 
+// Avisos que Trenes Argentinos publica por línea (obras, cronogramas especiales, etc.)
+let avisosCache = null;
+async function pedirAvisos() {
+  if (avisosCache && Date.now() - avisosCache.t < 5 * 60000) return avisosCache.datos;
+  const r = await fetch(`${API_VIVO}?p=/infraestructura/gerencias`);
+  if (!r.ok) throw new Error(r.status);
+  const ahora = new Date();
+  const fecha = s => s ? new Date(s.replace(' ', 'T') + '-03:00') : null;
+  const datos = {};
+  for (const g of await r.json()) {
+    const l = D.lineas.findIndex(x => x.sofse === g.id);
+    if (l < 0) continue;
+    datos[l] = (g.alerta || []).filter(a => a.habilitado && (!fecha(a.vigencia_desde) || fecha(a.vigencia_desde) <= ahora)
+      && (!fecha(a.vigencia_hasta) || fecha(a.vigencia_hasta) >= ahora));
+  }
+  avisosCache = { t: Date.now(), datos };
+  return datos;
+}
+function cargarAvisos() {
+  document.querySelectorAll('[data-avisos]').forEach(async el => {
+    try {
+      const datos = await pedirAvisos();
+      if (!el.isConnected) return;
+      el.innerHTML = el.dataset.avisos.split(',').map(Number).map(l => {
+        const lista = datos[l] || [];
+        if (!lista.length) return '';
+        return `<details class="tarjeta avisos-linea"><summary><span class="bolita" style="background:${D.lineas[l].color}"></span>
+          ⚠️ Avisos de la línea ${esc(D.lineas[l].nombre)} (${lista.length})</summary>
+          ${lista.map(a => `<p class="aviso-item" style="background:${esc(a.criticidad_color_fondo || 'transparent')};color:${esc(a.criticidad_color_texto || 'inherit')}">${esc(a.contenido)}</p>`).join('')}
+        </details>`;
+      }).join('');
+    } catch (_) { /* sin avisos si la API no responde */ }
+  });
+}
+
 // Completa los bloques [data-vivo] de la vista actual
 function cargarVivos() {
   if (!D) return;
+  cargarAvisos();
   document.querySelectorAll('[data-vivo]').forEach(async el => {
     const [o, d] = el.dataset.vivo.split('|');
     const cant = Number(el.dataset.cant || 4);
@@ -675,7 +787,7 @@ function exportarICS(id) {
     }
   }
   if (!eventos.length) return toast('No hay trenes para exportar');
-  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mis Trenes//Mitre//ES', 'CALSCALE:GREGORIAN', ...eventos, 'END:VCALENDAR'].join('\r\n');
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mis Trenes//AMBA//ES', 'CALSCALE:GREGORIAN', ...eventos, 'END:VCALENDAR'].join('\r\n');
   const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
   const link = Object.assign(document.createElement('a'), { href: url, download: `alerta-tren-${a.id}.ics` });
   document.body.appendChild(link); link.click(); link.remove();
@@ -720,12 +832,15 @@ function tic() {
 /* ---------- Inicio ---------- */
 async function iniciar() {
   try {
-    D = await (await fetch('data/mitre.json')).json();
+    D = await (await fetch('data/lineas.json')).json();
   } catch (err) {
     $('#vista').innerHTML = `<div class="vacio">No se pudieron cargar los horarios. Revisá tu conexión y recargá.</div>`;
     return;
   }
   D.estaciones.forEach((e, i) => { porId[e.id] = i; });
+  D.ramales.forEach((r, i) => { r.color = D.lineas[r.linea].color; RAMAL_SOFSE[r.sofse] = i; });
+  est = cargarEstado();
+  guardar();
   window.addEventListener('hashchange', render);
   render();
   tic();

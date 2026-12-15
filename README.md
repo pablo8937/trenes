@@ -1,4 +1,4 @@
-# Mis Trenes · Línea Mitre
+# Mis Trenes · Trenes AMBA
 
 App web (PWA, sin dependencias ni build) para reemplazar el uso diario de la app de Trenes Argentinos:
 
@@ -14,25 +14,18 @@ App web (PWA, sin dependencias ni build) para reemplazar el uso diario de la app
 
 ## Datos
 
-`data/mitre.json` se genera desde los **cronogramas oficiales en PDF** que publica Trenes Argentinos en
-[argentina.gob.ar › Línea Mitre](https://www.argentina.gob.ar/transporte/trenes-argentinos/horarios-tarifas-y-recorridos/areametropolitana/lineamitre):
-
-| Ramal | Vigente desde |
-|---|---|
-| Retiro – Tigre | 12/03/2026 |
-| Retiro – Bartolomé Mitre / J. L. Suárez | 26/10/2026 (diagrama especial por obras) |
-| Villa Ballester – Zárate | 14/09/2026 |
-| Victoria – Capilla del Señor | 22/12/2025 (diagrama especial por obras) |
-
-El Tren de la Costa no se incluye porque su página oficial no publica cronograma.
-Son horarios programados: no hay datos en tiempo real.
-
-Cuando salga un cronograma nuevo, actualizar el nombre del PDF en `PDFS` dentro del script y correr
-(requiere `pdftotext`, del paquete poppler-utils):
+`data/lineas.json` tiene estaciones, ramales y horarios programados de las líneas metropolitanas que
+opera Trenes Argentinos: **Mitre, Sarmiento, Roca, San Martín, Belgrano Sur y Tren de la Costa**.
+Se generan desde la API interna de Trenes Argentinos (la misma que usa su app oficial), consultando
+un día hábil, un sábado y un domingo:
 
 ```bash
-python3 scripts/build_mitre.py
+python3 scripts/build_lineas.py                       # próximo miércoles, sábado y domingo
+python3 scripts/build_lineas.py 2027-01-13 2027-01-16 2027-01-17
 ```
+
+Conviene regenerarlos cuando cambia algún cronograma (obras, nuevos horarios). No incluye Belgrano Norte
+ni Urquiza, que no opera Trenes Argentinos y no están en esa API.
 
 ## Datos en vivo
 

@@ -188,3 +188,24 @@ footer.fuente { font-size: 12px; color: var(--suave); text-align: center; margin
 .estado.mal { background: #fee2e2; color: #991b1b; }
 .estado.gris { background: var(--borde); color: var(--suave); }
 .vivo-pie { font-size: 11px; color: var(--suave); text-align: right; margin-top: 4px; }
+
+/* Buscador de estaciones */
+.picker { position: relative; }
+.picker-txt { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid var(--borde); background: var(--tarjeta); margin: 0; }
+.sugerencias {
+  position: absolute; z-index: 4; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px 0; list-style: none;
+  background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.12);
+  max-height: 300px; overflow: auto;
+}
+.sugerencias li { display: flex; justify-content: space-between; gap: 8px; padding: 10px 12px; cursor: pointer; }
+.sugerencias li:hover { background: var(--fondo); }
+.sugerencias li.sin { color: var(--suave); cursor: default; }
+
+/* Líneas */
+details.linea summary, details.avisos-linea summary { cursor: pointer; list-style: none; }
+details.linea summary::-webkit-details-marker, details.avisos-linea summary::-webkit-details-marker { display: none; }
+details.linea summary h3 { display: flex; align-items: center; gap: 8px; }
+details.linea h4 { font-size: 13px; color: var(--suave); margin: 14px 0 2px; text-transform: uppercase; letter-spacing: .03em; }
+.bolita { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex: none; }
+details.avisos-linea summary { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.aviso-item { font-size: 13px; padding: 8px 10px; border-radius: 8px; margin: 8px 0 0; }
