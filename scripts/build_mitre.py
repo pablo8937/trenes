@@ -66,6 +66,9 @@ COORD = {
     'Zelaya': [-34.37035, -58.86831], 'Zárate': [-34.09791, -59.03783],
 }
 
+# id_estacion de la API de Trenes Argentinos (SOFSE), para los arribos en vivo.
+SOFSE = {"3 de Febrero": "1", "Acassuso": "5", "Bancalari": "29", "Bartolomé Mitre": "273", "Belgrano C": "34", "Belgrano R": "35", "Benavídez": "37", "Béccar": "32", "Campana": "55", "Capilla del Señor": "61", "Carupá": "65", "Chilavert": "79", "Coghlan": "90", "Colegiales": "91", "Dr. Albert Schweitzer": "118", "Dr. Cetrángolo": "119", "El Talar": "128", "Escobar": "130", "Florida": "141", "Garín": "147", "General Urquiza": "150", "José León Suárez": "190", "Juan B. Justo": "200", "Kilómetro 83": "204", "La Lucila": "212", "Lisandro de la Torre": "229", "Los Cardales": "243", "Luis María Drago": "236", "López Camelo": "240", "Malaver": "249", "Maquinista Savio": "253", "Martínez": "262", "Maschwitz": "263", "Matheu": "264", "Miguelete": "271", "Ministro Carranza": "272", "Núñez": "287", "Olivos": "291", "Otamendi": "294", "Pacheco": "296", "Pueyrredón": "318", "Retiro": "332", "Rivadavia": "337", "Río Luján": "335", "Saavedra": "346", "San Andrés": "353", "San Fernando": "355", "San Isidro": "357", "San Martín": "360", "Tigre": "389", "Vicente López": "408", "Victoria": "409", "Villa Ballester": "412", "Virreyes": "428", "Zelaya": "436", "Zárate": "434"}
+
 HORA = re.compile(r"^(\d{1,2})[:.](\d{2})$")
 CELDA = re.compile(r"^(\d{1,2}[:.]\d{2}|-{3,}|>{3})$")
 
@@ -183,7 +186,7 @@ def main():
     estaciones = []
     for n in nombres:
         lat, lon = COORD.get(n, [None, None])
-        estaciones.append({"id": slug(n), "nombre": n, "lat": lat, "lon": lon,
+        estaciones.append({"id": slug(n), "nombre": n, "lat": lat, "lon": lon, "sofse": SOFSE.get(n),
                            "ramales": [i for i, r in enumerate(RAMALES) if n in r["estaciones"]]})
     idx = {e["nombre"]: i for i, e in enumerate(estaciones)}
     for v in viajes:

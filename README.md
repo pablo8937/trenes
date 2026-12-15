@@ -34,6 +34,20 @@ Cuando salga un cronograma nuevo, actualizar el nombre del PDF en `PDFS` dentro 
 python3 scripts/build_mitre.py
 ```
 
+## Datos en vivo
+
+Los bloques "🟢 En vivo" (demoras, cancelaciones, andén, hora estimada) consultan la API interna de
+Trenes Argentinos (`api-servicios.sofse.gob.ar`) a través de un puente propio en Vercel
+(`proxy/api/trenes.js`, publicado en `https://trenes-proxy.vercel.app/api/trenes`).
+La autenticación replica la del proyecto no oficial [ariedro/api-trenes](https://github.com/ariedro/api-trenes).
+
+- No es una API pública ni documentada: puede dejar de funcionar sin aviso. En ese caso la app muestra
+  automáticamente el horario programado.
+- El puente sólo acepta lecturas de arribos y estaciones, desde `pablo8937.github.io`, y guarda en caché
+  las respuestas 20 segundos.
+
+Para volver a publicar el puente, desplegar la carpeta `proxy/` como proyecto de Vercel (sin framework).
+
 ## Probar en local
 
 ```bash

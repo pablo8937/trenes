@@ -146,12 +146,13 @@ function render() {
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('activo', a.dataset.tab === tab));
   $('#vista').innerHTML = fn(...args.map(decodeURIComponent));
   if (fn.despues) fn.despues(...args.map(decodeURIComponent));
+  cargarVivos();
 }
 
 function avisoDatos() {
   const f = s => s ? s.split('-').reverse().join('/') : '¿?';
   const filas = D.fuente.pdfs.map(p => `<li><a href="${esc(p.url)}" target="_blank" rel="noopener">${p.ramales.map(r => esc(D.ramales[r].nombre)).join(' / ')}</a>: vigente desde ${f(p.vigente)}${p.especial ? ' · <b>diagrama especial por obras</b>' : ''}</li>`).join('');
-  return `<div class="aviso">Horarios programados de los cronogramas oficiales de Trenes Argentinos (no hay datos en tiempo real):
+  return `<div class="aviso">Los bloques 🟢 En vivo vienen de la API interna de Trenes Argentinos (no oficial, puede fallar). El resto son horarios programados de los cronogramas oficiales:
   <ul style="margin:6px 0;padding-left:18px">${filas}</ul>
   Consultá las <a href="${URL_NOVEDADES}" target="_blank" rel="noopener">novedades del servicio</a> por cambios de último momento.</div>`;
 }
@@ -184,7 +185,7 @@ function vistaInicio() {
         <a href="#/buscar/${t.o}/${t.d}"><h3>${esc(nombre(t.o))} → ${esc(nombre(t.d))}</h3><div class="sub">Próximos trenes</div></a>
         <button class="icono on" data-fav-tramo="${t.o},${t.d}" title="Quitar de favoritos">★</button>
       </div>
-      ${prox.length ? filasTrenes(prox, { o: t.o, d: t.d }) : '<div class="sub">No hay más trenes por hoy.</div>'}
+      <div data-vivo="${t.o}|${t.d}" data-cant="3">${prox.length ? filasTrenes(prox, { o: t.o, d: t.d }) : '<div class="sub">No hay más trenes programados por hoy.</div>'}</div>
     </div>`;
   }
   h += `<h2>Mis estaciones</h2>`;
@@ -201,10 +202,10 @@ function vistaInicio() {
         <a href="#/estacion/${id}"><h3>${esc(nombre(i))}</h3></a>
         <button class="icono on" data-fav-est="${id}" title="Quitar de favoritos">★</button>
       </div>
-      ${grupos.map(g => {
+      <div data-vivo="${i}|" data-cant="6">${grupos.map(g => {
         const prox = g.salidas.filter(s => s.sale >= ahora - 0.5).slice(0, 2);
         return `<div class="direccion"><h3>Hacia ${esc(g.hacia)}</h3>${prox.length ? filasTrenes(prox) : '<div class="sub">Sin más salidas hoy</div>'}</div>`;
-      }).join('')}
+      }).join('')}</div>
     </div>`;
   }
   const activas = est.alertas.filter(a => a.activa).length;
@@ -245,6 +246,7 @@ function vistaBuscar(o, d, tipo) {
     o = Number(o); d = Number(d);
     const lista = viajesTramo(o, d, tipo);
     const esHoy = tipo === tipoDe(fecha);
+    if (esHoy) h += `<div class="tarjeta"><div class="tarjeta-cab"><h3>🟢 En vivo</h3></div><div data-vivo="${o}|${d}" data-cant="4"><div class="sub">Consultando a Trenes Argentinos…</div></div></div>`;
     h += `<div class="tarjeta">
       <div class="tarjeta-cab">
         <div><h3>${esc(nombre(o))} → ${esc(nombre(d))}</h3><div class="sub">${TIPOS[tipo]} · ${lista.length} trenes directos</div></div>
@@ -322,6 +324,7 @@ function vistaEstacion(id, tipo) {
     <div class="chips">${Object.entries(TIPOS).map(([k, v]) => `<a class="chip" style="text-decoration:none;color:inherit;${k === tipo ? 'background:var(--pri);color:#fff;border-color:var(--pri)' : ''}" href="#/estacion/${id}/${k}">${v}</a>`).join('')}</div>
     <div class="fila-btn"><a class="btn chico" href="https://www.google.com/maps?q=${e.lat},${e.lon}" target="_blank" rel="noopener">📍 Ver en el mapa</a></div>
   </div>
+  ${esHoy ? `<div class="tarjeta"><div class="tarjeta-cab"><h3>🟢 En vivo</h3></div><div data-vivo="${i}|" data-cant="8"><div class="sub">Consultando a Trenes Argentinos…</div></div></div>` : ''}
   ${grupos.map(g => {
     const lista = esHoy ? g.salidas.filter(s => s.sale >= ahora - 0.5) : g.salidas;
     return `<div class="tarjeta"><div class="tarjeta-cab"><h3>${chipRamal({ r: g.ramal.id })} Hacia ${esc(g.hacia)}</h3>
@@ -506,7 +509,7 @@ function revisarAlertas() {
     if (a.tipo === 'unica') {
       if (a.fecha !== hoy) { if (a.fecha < hoy) { a.activa = false; cambios = true; } continue; }
       if (min >= a.sale - a.antes && min <= a.sale + 1) {
-        notificar(`🚆 ${nombre(a.o)} → ${nombre(a.d)}`, `Tu tren de las ${hhmm(a.sale)} sale ${falta(a.sale - min)}.`, a.id);
+        notificarConVivo(`🚆 ${nombre(a.o)} → ${nombre(a.d)}`, `Tu tren de las ${hhmm(a.sale)} sale ${falta(a.sale - min)}.`, a.id, a.o, a.d, a.sale);
         a.activa = false; cambios = true;
       } else if (min > a.sale + 1) { a.activa = false; cambios = true; }
       continue;
@@ -516,12 +519,123 @@ function revisarAlertas() {
     if (!t) continue;
     if (min >= t.sale - a.antes && min <= t.sale + 1) {
       const sig = viajesTramo(a.o, a.d, tipoDe(ahora)).find(x => x.sale > t.sale);
-      notificar(`🚆 ${nombre(a.o)} → ${nombre(a.d)}`,
-        `El tren ${t.v.n} de las ${hhmm(t.sale)} a ${t.v.h} sale ${falta(t.sale - min)}.` + (sig ? ` Siguiente: ${hhmm(sig.sale)}.` : ''), a.id);
+      notificarConVivo(`🚆 ${nombre(a.o)} → ${nombre(a.d)}`,
+        `El tren de las ${hhmm(t.sale)} a ${t.v.h} sale ${falta(t.sale - min)}.` + (sig ? ` Siguiente programado: ${hhmm(sig.sale)}.` : ''), a.id, a.o, a.d, t.sale);
       a.ultima = { fecha: hoy }; cambios = true;
     }
   }
   if (cambios) { guardar(); if (location.hash.startsWith('#/alertas')) render(); }
+}
+
+/* ---------- Datos en vivo (API de Trenes Argentinos vía puente en Vercel) ---------- */
+const API_VIVO = 'https://trenes-proxy.vercel.app/api/trenes';
+const RAMAL_SOFSE = { 5: 0, 7: 1, 9: 2, 35: 3, 33: 4 };
+const vivoCache = {};
+
+async function pedirVivo(o, d, cant) {
+  const clave = `${o}|${d}|${cant}`;
+  const c = vivoCache[clave];
+  if (c && Date.now() - c.t < 25000) return c.datos;
+  const params = new URLSearchParams({ p: `/arribos/estacion/${D.estaciones[o].sofse}`, cantidad: cant });
+  if (d !== '' && d != null) params.set('hasta', D.estaciones[d].sofse);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 9000);
+  try {
+    const r = await fetch(`${API_VIVO}?${params}`, { signal: ctrl.signal });
+    if (!r.ok) throw new Error(r.status);
+    const datos = (await r.json()).results || [];
+    vivoCache[clave] = { t: Date.now(), datos };
+    return datos;
+  } finally { clearTimeout(timer); }
+}
+
+const limpiarNombre = n => String(n || '').replace(/\s*\((LGM|LM)\)/, '');
+const aLocalMin = iso => { const f = new Date(iso); return f.getHours() * 60 + f.getMinutes() + f.getSeconds() / 60; };
+
+// Convierte un resultado de la API en un objeto simple
+function leerArribo(r, d) {
+  const a = r.arribo || {}, s = r.servicio || {};
+  const punto = (a.salida && a.salida.programada) ? a.salida : (a.llegada || {});
+  const prog = punto.programada ? aLocalMin(punto.programada) : null;
+  const estim = punto.estimada ? aLocalMin(punto.estimada) : null;
+  let llega = null;
+  if (d !== '' && d != null) {
+    const dest = (s.estaciones || []).find(e => String(e.idElemento) === String(D.estaciones[d].sofse));
+    const l = dest && (dest.llegada || {});
+    const iso = l && (l.estimada || l.programada) || (dest && dest.salida && (dest.salida.estimada || dest.salida.programada));
+    if (iso) llega = aLocalMin(iso);
+  }
+  return {
+    numero: s.numero, ramal: RAMAL_SOFSE[s.ramal && s.ramal.id],
+    hacia: limpiarNombre(s.hasta && s.hasta.estacion && s.hasta.estacion.nombre),
+    prog, estim, salio: !!punto.real, llega,
+    demora: prog != null && estim != null ? Math.round(estim - prog) : null,
+    cancelado: !!s.cancelacion, leyenda: s.leyenda ? String(s.leyenda) : '',
+    anden: a.anden && a.anden.nombre,
+  };
+}
+
+function estadoVivo(x) {
+  if (x.cancelado) return '<span class="estado mal">Cancelado</span>';
+  if (x.salio) return '<span class="estado gris">Ya salió</span>';
+  if (x.demora == null) return '<span class="estado gris">Sin GPS</span>';
+  if (x.demora >= 2) return `<span class="estado demora">Demora ${x.demora} min</span>`;
+  if (x.demora <= -2) return `<span class="estado ok">Adelantado ${-x.demora} min</span>`;
+  return '<span class="estado ok">A horario</span>';
+}
+
+function filasVivo(lista, o, d) {
+  const ahora = minAhora();
+  return `<ul class="trenes">${lista.map(x => {
+    const hora = x.estim ?? x.prog;
+    const m = hora - ahora;
+    const r = x.ramal != null ? D.ramales[x.ramal] : null;
+    const chip = r ? `<span class="ramal" style="background:${r.color}">${esc(r.nombre)}</span>` : '';
+    const btn = d !== '' && d != null && x.prog != null && !x.cancelado
+      ? `<button class="icono" title="Avisarme antes de este tren" data-unico="${o},${d},${Math.round(x.prog)}">🔔</button>` : '';
+    return `<li class="tren ${x.cancelado ? 'pasado' : ''}">
+      <div><div class="hora">${hhmm(hora)}</div>
+        ${x.estim != null && x.demora ? `<div class="sub"><s>${hhmm(x.prog)}</s></div>` : `<div class="falta ${m < 5 ? 'ya' : ''}">${x.salio ? '' : falta(m)}</div>`}</div>
+      <div class="detalle">${estadoVivo(x)} ${chip}<br>a <b>${esc(x.hacia)}</b> · Tren ${esc(x.numero)}${x.anden ? ` · Andén ${esc(x.anden)}` : ''}
+        ${x.llega != null ? ` · llega ${hhmm(x.llega)}` : ''}${x.leyenda ? `<br><i>${esc(x.leyenda)}</i>` : ''}</div>
+      <div>${btn}</div>
+    </li>`;
+  }).join('')}</ul>`;
+}
+
+// Completa los bloques [data-vivo] de la vista actual
+function cargarVivos() {
+  if (!D) return;
+  document.querySelectorAll('[data-vivo]').forEach(async el => {
+    const [o, d] = el.dataset.vivo.split('|');
+    const cant = Number(el.dataset.cant || 4);
+    if (!el.dataset.original) el.dataset.original = el.innerHTML;
+    try {
+      const datos = await pedirVivo(Number(o), d === '' ? '' : Number(d), cant);
+      if (!el.isConnected) return;
+      const lista = datos.map(r => leerArribo(r, d === '' ? '' : Number(d))).filter(x => x.prog != null);
+      el.innerHTML = (lista.length ? filasVivo(lista, o, d) : '<div class="sub">Trenes Argentinos no informa trenes próximos.</div>')
+        + `<div class="vivo-pie">🟢 En vivo · ${hhmm(minAhora())}</div>`;
+    } catch (_) {
+      if (!el.isConnected) return;
+      el.innerHTML = el.dataset.original + '<div class="vivo-pie">⚪ Sin datos en vivo: horario programado</div>';
+    }
+  });
+}
+
+// Agrega a la notificación el estado en vivo del tren (demora o cancelación)
+async function notificarConVivo(titulo, cuerpo, tag, o, d, sale) {
+  try {
+    const datos = await pedirVivo(o, d, 6);
+    const x = datos.map(r => leerArribo(r, d)).find(v => v.prog != null && Math.abs(v.prog - sale) <= 1);
+    if (x) {
+      if (x.cancelado) { titulo = `⚠️ CANCELADO · ${titulo}`; cuerpo = `El tren de las ${hhmm(sale)} figura cancelado.` + (x.leyenda ? ` ${x.leyenda}` : ''); }
+      else if (x.demora >= 2) cuerpo += ` ⏱️ Viene con ${x.demora} min de demora (sale ${hhmm(x.estim)}).`;
+      else if (x.estim != null) cuerpo += ' ✅ Viene a horario.';
+      if (x.anden && !x.cancelado) cuerpo += ` Andén ${x.anden}.`;
+    }
+  } catch (_) { /* sin datos en vivo: se avisa igual con el horario programado */ }
+  notificar(titulo, cuerpo, tag);
 }
 
 /* Exportar a calendario (.ics) con recordatorio */
@@ -621,6 +735,7 @@ async function iniciar() {
     revisarAlertas();
     // Refresca los contadores de Inicio sin perder el scroll en otras vistas
     if (!location.hash || location.hash === '#/') render();
+    else cargarVivos();
   }, 20000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
